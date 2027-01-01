@@ -8,7 +8,7 @@ ZIP_DIR = $(BUILD_DIR)/out
 
 ZKSU_VERSION = $(VER_NAME)-$(VER_CODE)-$(COMMIT_HASH)-$(BUILD_TYPE)
 
-ZIP_NAME = $(MODULE_NAME)-$(VER_NAME)-$(VER_CODE)-$(COMMIT_HASH)-$(BUILD_TYPE).zip
+ZIP_NAME = $(MODULE_NAME)-$(VER_NAME)-$(VER_CODE)-$(COMMIT_HASH)-$(BUILD_TYPE)$(ZIP_SUFFIX).zip
 ZIP_FILE = $(ZIP_DIR)/$(ZIP_NAME)
 
 ifeq ($(TERMUX_VERSION),)
@@ -35,7 +35,7 @@ MODULE_INPUTS = scripts/sign.py \
         $(shell find webroot -type f | sort) \
         $(wildcard module/private_key module/public_key)
 
-.PHONY: debug release build clean                                         \
+.PHONY: debug release wearos build clean                                  \
         installKsu installMagisk installAPatch                            \
         installKsuAndReboot installMagiskAndReboot installAPatchAndReboot \
         analyzer
@@ -45,6 +45,14 @@ debug:
 
 release:
 	$(MAKE) BUILD_TYPE=release BUILD_DIR=$(BUILD_DIR) build
+
+# INFO: ARM-only and size-optimized. It has its own build directory, as objects and
+#         stamps of the universal build must not be reused. The updateJson is dropped
+#         because it points to the universal zip, which would replace this one.
+wearos:
+	$(MAKE) BUILD_TYPE=release BUILD_DIR=$(BUILD_DIR)/wearos ZIP_DIR=$(ZIP_DIR) \
+		ARCHS="arm64-v8a armeabi-v7a" OPT_LEVEL=-Os ZIP_SUFFIX=-wearos          \
+		DROP_UPDATE_JSON=true build
 
 all: debug release
 
@@ -79,6 +87,7 @@ $(MODULE_DONE): $(LOADER_DONE) $(ZYGISKD_DONE) $(MODULE_INPUTS)
 	    -e 's/$${moduleName}/$(MODULE_NAME)/g'                                          \
 	    -e 's/$${versionName}/$(VER_NAME) ($(VER_CODE)-$(COMMIT_HASH)-$(BUILD_TYPE))/g' \
 	    -e 's/$${versionCode}/$(VER_CODE)/g'                                            \
+	    $(if $(filter true,$(DROP_UPDATE_JSON)),-e '/^updateJson=/d')                   \
 	    module/src/module.prop > $(MODULE_OUT)/module.prop
 
 	@echo "Customizing scripts..."
