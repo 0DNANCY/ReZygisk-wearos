@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark this release as a prerelease"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup signing keys
+        env:
+          PRIVATE_KEY: ${{ secrets.ORG_PRIVATE_KEY }}
+          PUBLIC_KEY: ${{ secrets.ORG_PUBLIC_KEY }}
+        run: |
+          if [ -n "$PRIVATE_KEY" ] && [ -n "$PUBLIC_KEY" ]; then
+            echo "$PRIVATE_KEY" | base64 -d > module/private_key
+            echo "$PUBLIC_KEY" | base64 -d > module/public_key
+          elif [ -n "$PRIVATE_KEY" ] || [ -n "$PUBLIC_KEY" ]; then
+            echo "::error::ORG_PRIVATE_KEY and ORG_PUBLIC_KEY must both be configured."
+            exit 1
+          else
+            echo "::warning::Signing keys are not configured; release modules will be unsigned."
+          fi
+
+      - name: Setup NDK
+        run: echo "NDK_PATH=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+
+      - name: Build release modules
+        run: |
+          make release -j"$(nproc)" VER_NAME="$RELEASE_TAG"
+          make wearos -j"$(nproc)" VER_NAME="$RELEASE_TAG"
+
+      - name: Verify release artifacts
+        run: |
+          universal=(build/out/ReZygisk-"$RELEASE_TAG"-*-release.zip)
+          wearos=(build/out/ReZygisk-"$RELEASE_TAG"-*-release-wearos.zip)
+
+          if [ ! -f "${universal[0]}" ] || [ ! -f "${wearos[0]}" ]; then
+            echo "::error::Expected universal and Wear OS release archives were not produced."
+            exit 1
+          fi
+
+          (
+            cd build/out
+            sha256sum ReZygisk-"$RELEASE_TAG"-*-release.zip \
+              ReZygisk-"$RELEASE_TAG"-*-release-wearos.zip > SHA256SUMS
+          )
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MANUAL_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          prerelease_args=()
+          if [ "$MANUAL_PRERELEASE" = "true" ] || [[ "$RELEASE_TAG" == *-* ]]; then
+            prerelease_args=(--prerelease)
+          fi
+
+          assets=(
+            build/out/ReZygisk-"$RELEASE_TAG"-*-release.zip
+            build/out/ReZygisk-"$RELEASE_TAG"-*-release-wearos.zip
+            build/out/SHA256SUMS
+          )
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
+              --title "ReZygisk $RELEASE_TAG" \
+              --generate-notes \
+              --verify-tag \
+              "${prerelease_args[@]}"
+          fi
