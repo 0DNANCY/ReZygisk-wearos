@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to release"
+        description: "Tag to create or update"
         required: true
         type: string
       prerelease:
@@ -32,7 +32,7 @@ jobs:
       - name: Checkout release tag
         uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag || github.ref_name }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref || github.ref_name }}
           submodules: recursive
           fetch-depth: 0
 
@@ -98,6 +98,6 @@ jobs:
             gh release create "$RELEASE_TAG" "${assets[@]}" \
               --title "ReZygisk $RELEASE_TAG" \
               --generate-notes \
-              --verify-tag \
+              --target "$GITHUB_SHA" \
               "${prerelease_args[@]}"
           fi
