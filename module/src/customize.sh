@@ -69,6 +69,13 @@ else
   ui_print "- Device platform: $ARCH"
 fi
 
+# INFO: The Wear OS zip only ships ARM binaries
+if [ "$ARCH" = "x86" ] || [ "$ARCH" = "x64" ]; then
+  if ! unzip -l "$ZIPFILE" | grep -q "bin/x86"; then
+    abort "! This zip is ARM-only, please install the universal one"
+  fi
+fi
+
 ui_print "- Extracting verify.sh"
 unzip -o "$ZIPFILE" 'verify.sh' -d "$TMPDIR" >&2
 if [ ! -f "$TMPDIR/verify.sh" ]; then

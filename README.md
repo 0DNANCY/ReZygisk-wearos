@@ -38,6 +38,8 @@ The selection of the build/zip is important, as it will determine how hidden and
 - `release` should be the one chosen for most cases, it removes app-level logging and offers more optimized binaries.
 - `debug`, however, offers the opposite, with heavy logging and no optimizations, For this reason, **you should only use it for debugging purposes** and **when obtaining logs for creating an Issue**.
 
+- `release-wearos` is the `release` build for Wear OS watches. It only has the ARM binaries (32-bit and 64-bit) and is optimized for size. It doesn't offer updates through the root manager, as those would install the universal zip. Build it with `make wearos`.
+
 As for branches, you should always use the `main` branch, unless told otherwise by the developers, or if you want to test upcoming features and are aware of the risks involved.
 
 ### 2. Flash the zip

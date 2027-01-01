@@ -16,6 +16,19 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+# INFO: (signature name, ABI, is 64-bit)
+MACHIKADO_ARCHS = [
+  ("machikado.arm64", "arm64-v8a", True),
+  ("machikado.arm", "armeabi-v7a", False),
+  ("machikado.x86_64", "x86_64", True),
+  ("machikado.x86", "x86", False)
+]
+
+def included_archs(module_dir: str):
+  """Architectures present in the module, as some builds only ship a subset."""
+
+  return [arch for arch in MACHIKADO_ARCHS if (Path(module_dir) / "lib" / arch[1]).is_dir()]
+
 def file_sign_data(name: str, filepath: str) -> bytes:
   """
     Build the sign data block for a single file:
@@ -154,7 +167,7 @@ def main():
     print("No private_key and public_key found, this build will not be signed")
 
     # INFO: Create empty machikado files
-    for name in ["machikado.arm64", "machikado.arm", "machikado.x86_64", "machikado.x86"]:
+    for name, _, _ in included_archs(module_dir):
       (root / name).touch()
 
     # INFO: Compute SHA256 hashes
@@ -176,10 +189,8 @@ def main():
   print("=== Guards the peace of Machikado ===")
 
   # INFO: Sign machikado for each architecture
-  sign_machikado(module_dir, "machikado.arm64", "arm64-v8a", True, private_key_bytes, public_key_bytes)
-  sign_machikado(module_dir, "machikado.arm", "armeabi-v7a", False, private_key_bytes, public_key_bytes)
-  sign_machikado(module_dir, "machikado.x86_64", "x86_64", True, private_key_bytes, public_key_bytes)
-  sign_machikado(module_dir, "machikado.x86", "x86", False, private_key_bytes, public_key_bytes)
+  for sig_name, abi, is_64bit in included_archs(module_dir):
+    sign_machikado(module_dir, sig_name, abi, is_64bit, private_key_bytes, public_key_bytes)
 
   # INFO: Compute SHA256 hashes for all files (including machikado)
   compute_sha256_hashes(module_dir)

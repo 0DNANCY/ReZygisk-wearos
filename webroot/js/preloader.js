@@ -4,9 +4,12 @@ import { setThemeData, themeList } from './themes/main.js'
 import { setLight } from './themes/light.js'
 import { loadPage } from './pages/pageLoader.js'
 
-/* INFO: This sets the default theme to system if not set */
+/* INFO: Same size as in index.html for wear.css. The minimum ignores a WebView without layout yet. */
+const isWatch = window.matchMedia('(min-width: 1px) and (max-width: 300px) and (max-height: 300px)').matches
+
+/* INFO: This sets the default theme if not set: amoled for watches, to save battery, or system */
 let sys_theme = localStorage.getItem('/ReZygisk/theme')
-if (!sys_theme) sys_theme = setThemeData('system')
+if (!sys_theme) sys_theme = setThemeData(isWatch ? 'amoled' : 'system')
 themeList[sys_theme](true)
 
 const ConfigState = JSON.parse(localStorage.getItem('/ReZygisk/webui_config') || '{}')
